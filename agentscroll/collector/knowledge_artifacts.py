@@ -154,6 +154,17 @@ def _compact_item(platform: str, item: Any) -> Optional[Dict[str, Any]]:
     if engagement:
         compact["engagement"] = engagement
 
+    images = item.get("images")
+    if isinstance(images, list):
+        image_urls = []
+        for image in images:
+            if isinstance(image, Mapping):
+                image = image.get("url_default") or image.get("url")
+            if isinstance(image, str) and image.strip():
+                image_urls.append(image.strip())
+        if image_urls:
+            compact["images"] = list(dict.fromkeys(image_urls))
+
     retained_comments = _compact_comments(item.get("comments"), platform=platform)
     if retained_comments:
         compact["comments"] = retained_comments

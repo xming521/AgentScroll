@@ -244,6 +244,11 @@ def _enrich_toutiao_articles(items: List[Dict[str, Any]]) -> None:
         except Exception:
             final_url, content = detail_url, ""
         if content:
+            images = page_content.extract_article_images(
+                page_html, final_url, preferred_classes=("syl-article-base",)
+            )
+            if images:
+                item["images"] = images
             page_content.apply_content(
                 item,
                 content,

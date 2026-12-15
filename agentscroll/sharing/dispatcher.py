@@ -26,7 +26,7 @@ from .policy import HOTLIST_SCORES, DeliveryDecision, decide_delivery, legacy_sh
 
 @dataclass(frozen=True, slots=True)
 class SendResult:
-    status: Literal["sent", "failed", "unknown"]
+    status: Literal["sent", "failed", "unknown", "skipped"]
     detail: str
     attempts: int
 
@@ -772,6 +772,21 @@ class ShareDispatcher:
             break
         else:
             result = SendResult("sent", "ok", attempts)
+            image_urls = share.get("image_urls")
+            send_image = getattr(transport, "send_image", None)
+            if isinstance(image_urls, list) and image_urls and send_image is not None:
+                try:
+                    image_result = send_image(
+                        target, image_urls, referer=str(share["url"]).strip(),
+                        text=str(share["text"]).strip(), comment=messages[1],
+                    )
+                except Exception as exc:
+                    image_result = SendResult("failed", type(exc).__name__, 0)
+                result = SendResult(
+                    "sent",
+                    f"ok:image_{image_result.status}:{image_result.detail}",
+                    attempts + image_result.attempts,
+                )
         self._finish_job(job, result)
         self._last_delivery[str(job["destination_id"])] = (
             self._monotonic(),

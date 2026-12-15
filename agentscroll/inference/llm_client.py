@@ -1,3 +1,4 @@
+import base64
 import json
 import subprocess
 import tempfile
@@ -44,6 +45,8 @@ class LLMRequest:
     extra_body: dict[str, Any] | None = None
     effort: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    jpeg_paths: tuple[Path, ...] = ()
+    max_retries: int = OPENAI_API_MAX_RETRIES
 
     @classmethod
     def from_prompt(cls, prompt: str, **kwargs: Any) -> "LLMRequest":
@@ -313,6 +316,17 @@ class OpenAICompatibleClient(BaseBatchMixin):
                 "messages": request.messages,
                 "stream": request.stream,
             }
+            if request.jpeg_paths:
+                content: list[dict[str, Any]] = [
+                    {"type": "text", "text": messages_to_prompt(request.messages)}
+                ]
+                for path in request.jpeg_paths:
+                    data = base64.b64encode(path.read_bytes()).decode("ascii")
+                    content.append({
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{data}"},
+                    })
+                params["messages"] = [{"role": "user", "content": content}]
             if request.max_tokens is not None:
                 params["max_tokens"] = request.max_tokens
             if request.temperature is not None:
@@ -341,7 +355,7 @@ class OpenAICompatibleClient(BaseBatchMixin):
 
             t0 = time.time()
             empty_json_retries = 0
-            for attempt_index in range(OPENAI_API_MAX_RETRIES + 1):
+            for attempt_index in range(request.max_retries + 1):
                 attempt = attempt_index + 1
                 audit_call.start_attempt(
                     attempt,
@@ -354,7 +368,8 @@ class OpenAICompatibleClient(BaseBatchMixin):
                 except BadRequestError as exc:
                     response_format = params.get("response_format")
                     will_retry = bool(
-                        request.json_schema
+                        attempt_index < request.max_retries
+                        and request.json_schema
                         and isinstance(response_format, dict)
                         and response_format.get("type") == "json_schema"
                         and _response_format_type_unavailable(exc)
@@ -386,7 +401,7 @@ class OpenAICompatibleClient(BaseBatchMixin):
                         ),
                     )
                 except Exception as exc:
-                    will_retry = attempt_index < OPENAI_API_MAX_RETRIES
+                    will_retry = attempt_index < request.max_retries
                     delay = calculate_retry_delay(attempt_index) if will_retry else None
                     audit_call.finish_attempt(
                         attempt,
@@ -400,7 +415,7 @@ class OpenAICompatibleClient(BaseBatchMixin):
                     if will_retry and delay is not None:
                         logger.warning(
                             f"OpenAI-compatible API failed: {type(exc).__name__}: {exc}; "
-                            f"retry {attempt}/{OPENAI_API_MAX_RETRIES + 1} after {delay:.2f}s"
+                            f"retry {attempt}/{request.max_retries + 1} after {delay:.2f}s"
                         )
                         time.sleep(delay)
                         continue
@@ -422,7 +437,7 @@ class OpenAICompatibleClient(BaseBatchMixin):
                     choice = raw.choices[0]
                     text = choice.message.content
                 except Exception as exc:
-                    will_retry = attempt_index < OPENAI_API_MAX_RETRIES
+                    will_retry = attempt_index < request.max_retries
                     delay = calculate_retry_delay(attempt_index) if will_retry else None
                     audit_call.finish_attempt(
                         attempt,
@@ -438,7 +453,7 @@ class OpenAICompatibleClient(BaseBatchMixin):
                         logger.warning(
                             f"OpenAI-compatible API returned an invalid response: "
                             f"{type(exc).__name__}: {exc}; retry {attempt}/"
-                            f"{OPENAI_API_MAX_RETRIES + 1} after {delay:.2f}s"
+                            f"{request.max_retries + 1} after {delay:.2f}s"
                         )
                         time.sleep(delay)
                         continue
@@ -459,6 +474,7 @@ class OpenAICompatibleClient(BaseBatchMixin):
                     will_retry = bool(
                         (request.json_schema or request.json_mode)
                         and empty_json_retries < 1
+                        and attempt_index < request.max_retries
                     )
                     audit_call.finish_attempt(
                         attempt,
@@ -604,6 +620,8 @@ class CodexExecClient(BaseBatchMixin):
             cmd += ["-c", f"model_reasoning_effort={json.dumps(effort)}"]
         if schema_path is not None:
             cmd += ["--output-schema", str(schema_path)]
+        for path in request.jpeg_paths:
+            cmd += ["--image", str(path)]
         cmd += self.extra_args
         cmd.append("-")
         return cmd

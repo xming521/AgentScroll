@@ -1083,6 +1083,7 @@ def _collect_active_search_evidence(
                     "url": _http_url(item.get("url")),
                     "content": str(item.get("content") or ""),
                     "comments": comments,
+                    **({"images": item["images"]} if item.get("images") else {}),
                 }
             )
         return topic["topic_id"], compact_evidence, source_errors

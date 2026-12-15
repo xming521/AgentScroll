@@ -660,6 +660,29 @@ def test_dispatcher_sends_frozen_payload_and_records_quota(tmp_path: Path) -> No
     }
 
 
+def test_failed_image_preserves_successful_text_delivery(tmp_path, monkeypatch) -> None:
+    now = [datetime(2026, 8, 31, 4, 0, tzinfo=timezone.utc)]
+    dispatcher, _scheduler, database, transport = _dispatcher(tmp_path, now)
+    image_urls = ["https://images.example.com/photo.jpg"]
+
+    def send_image(target, urls, *, referer, text, comment):
+        assert (text, comment) == ("message-0", "comment-0")
+        assert (target, urls, referer) == ("room-one", image_urls, "https://example.com/0")
+        assert transport.messages == [
+            ("room-one", "message-0\nhttps://example.com/0"),
+            ("room-one", "comment-0"),
+        ]
+        return SendResult("failed", "no_usable_image", 0)
+
+    monkeypatch.setattr(transport, "send_image", send_image, raising=False)
+    dispatcher.submit_shares("batch-1", now[0], [{**_share(3.9, 0), "image_urls": image_urls}])
+    dispatcher._execute_job(str(_jobs(database)[0]["job_id"]))
+
+    job = _jobs(database)[0]
+    assert job["status"] == "sent"
+    assert job["result_detail"] == "ok:image_failed:no_usable_image"
+
+
 def test_restart_marks_inflight_as_unknown_without_resending(tmp_path: Path) -> None:
     now = [datetime(2026, 8, 31, 4, 0, tzinfo=timezone.utc)]
     dispatcher, _scheduler, database, _transport = _dispatcher(tmp_path, now)

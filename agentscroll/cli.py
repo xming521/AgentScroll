@@ -303,7 +303,7 @@ def hotlist_run(
             for destination in settings.sharing.destinations
         }
         transports = _run(
-            lambda: build_share_transports(transport_names, settings.integrations)
+            lambda: build_share_transports(transport_names, settings)
         )
         share_dispatcher = _run(
             lambda: ShareDispatcher(

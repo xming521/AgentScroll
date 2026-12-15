@@ -12,7 +12,7 @@ from typing import Any
 
 from agentscroll.sharing.message import render_share_messages
 
-from .knowledge_card_models import CARD_STATUSES, KnowledgeCard, normalize_label
+from .knowledge_card_models import CARD_STATUSES, KnowledgeCard, http_url, normalize_label
 
 _write_lock = threading.Lock()
 
@@ -95,6 +95,15 @@ def _share_documents(
             "source_id": share.source_id,
             "comment_id": share.comment_id,
         }
+        sources = [*(topic.get("evidence") or []), *(topic.get("research_evidence") or [])]
+        for source in sources:
+            if (
+                isinstance(source, Mapping)
+                and source.get("images")
+                and http_url(source.get("url")) == share.url
+            ):
+                document["image_urls"] = source["images"]
+                break
         if card.candidate_interest_keywords:
             document["candidate_interest_keywords"] = list(
                 card.candidate_interest_keywords

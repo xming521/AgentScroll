@@ -4,15 +4,16 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from agentscroll.config import IntegrationsSettings
+from agentscroll.config import AgentScrollSettings
 from agentscroll.sharing import ShareTransport
+from agentscroll.sharing.images import ShareImageSelector
 
 from .astrbot import AstrBotTransport
 
 
 def build_share_transports(
     names: Iterable[str],
-    settings: IntegrationsSettings,
+    settings: AgentScrollSettings,
 ) -> dict[str, ShareTransport]:
     requested = set(names)
     unsupported = requested - {"astrbot"}
@@ -22,7 +23,9 @@ def build_share_transports(
         )
     transports: dict[str, ShareTransport] = {}
     if "astrbot" in requested:
-        transports["astrbot"] = AstrBotTransport(settings.astrbot)
+        transports["astrbot"] = AstrBotTransport(
+            settings.integrations.astrbot, image_selector=ShareImageSelector(settings)
+        )
     return transports
 
 

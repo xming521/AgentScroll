@@ -207,16 +207,17 @@ def _fetch_wechat_article(
         hostname = urllib.parse.urlsplit(final_url).hostname or ""
         if "mp.weixin.qq.com" not in hostname.lower():
             return None
-        content = page_content.extract_main_text(
-            page_html,
-            preferred_ids=("js_content",),
-            preferred_classes=("rich_media_content",),
-        )
+        selectors = {
+            "preferred_ids": ("js_content",),
+            "preferred_classes": ("rich_media_content",),
+        }
+        content = page_content.extract_main_text(page_html, **selectors)
         if not content:
             return None
         return {
             "content": content,
             "url": final_url,
+            "images": page_content.extract_article_images(page_html, final_url, **selectors),
         }
     except Exception:
         return None
@@ -237,6 +238,8 @@ def _enrich_wechat_articles(
             if detail["url"] != url:
                 item["search_url"] = url
                 item["url"] = detail["url"]
+            if detail.get("images"):
+                item["images"] = detail["images"]
             page_content.apply_content(
                 item,
                 detail["content"],

@@ -117,6 +117,7 @@ class _ReadableTextParser(HTMLParser):
         self.skip_depth = 0
         self.captures: List[Dict[str, Any]] = []
         self.candidates: List[Tuple[int, str]] = []
+        self.images: List[Tuple[int, str]] = []
         self.paragraph_depth: Optional[int] = None
         self.paragraph_parts: List[str] = []
         self.paragraphs: List[str] = []
@@ -132,6 +133,16 @@ class _ReadableTextParser(HTMLParser):
             return
 
         attributes = {key.lower(): (value or "") for key, value in attrs}
+        if tag == "img" and self.captures:
+            image = attributes.get("data-src") or attributes.get("src")
+            if image:
+                priority = max(capture["priority"] for capture in self.captures)
+                self.images.append((priority, image))
+        if tag == "meta" and attributes.get("property", "").lower() in {
+            "og:image", "og:image:secure_url",
+        }:
+            if image := attributes.get("content"):
+                self.images.append((0, image))
         element_id = attributes.get("id", "").lower()
         class_tokens = set(attributes.get("class", "").lower().split())
         priority = 0
@@ -293,6 +304,29 @@ def extract_selector_text(
         if priority == 5 and len(text) >= min_chars
     ]
     return max(candidates, key=len)[:max_chars] if candidates else ""
+
+
+def extract_article_images(
+    page_html: str,
+    url: str,
+    *,
+    preferred_ids: Tuple[str, ...] = (),
+    preferred_classes: Tuple[str, ...] = (),
+) -> list[str]:
+    parser = _ReadableTextParser(set(preferred_ids), set(preferred_classes))
+    parser.feed(page_html)
+    highest_priority = max((priority for priority, _ in parser.images), default=0)
+    images = []
+    for priority, image in sorted(parser.images, key=lambda candidate: -candidate[0]):
+        if priority not in {0, highest_priority}:
+            continue
+        try:
+            image_url = urllib.parse.urljoin(url, image.strip())
+            _validate_public_url(image_url)
+        except ValueError:
+            continue
+        images.append(image_url)
+    return list(dict.fromkeys(images))
 
 
 def apply_content(

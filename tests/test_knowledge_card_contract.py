@@ -633,6 +633,31 @@ def test_save_cards_preserves_batch_and_share_contract(tmp_path: Path) -> None:
     assert Path(files["share_text_file"]).read_text(encoding="utf-8")
 
 
+def test_share_uses_only_images_from_linked_post(tmp_path: Path) -> None:
+    from agentscroll.collector.knowledge_artifacts import build_knowledge_document
+    from agentscroll.workflows.knowledge_card import _prompt_payload
+
+    source_url = "https://example.com/post/1"
+    image_urls = ["https://example.com/first.png", "https://example.com/second.png"]
+    posts = [
+        {"url": source_url, "content": "被分享的正文", "images": image_urls * 2,
+         "comments": [{"text": "真实评论"}]},
+        {"url": "https://example.com/post/3", "content": "同话题另一条正文",
+         "images": ["https://example.com/other.png"]},
+    ]
+    topic = _topic()
+    topic["evidence"] = build_knowledge_document(
+        {"sources": {"weibo": {"items": posts}}}
+    )["items"]
+    evidence = {"topics": [topic]}
+    cards = validate_cards([_raw_card()], _prompt_payload(evidence))
+
+    result = save_share_batch(cards, evidence=evidence, inference={}, output_dir=tmp_path)
+
+    assert result["shares"][0]["image_urls"] == image_urls
+    assert result["shares"][0]["url"] == source_url
+
+
 @pytest.mark.parametrize("threshold,title_count,expected_score", [
     (3, 3, 4), (3, 2, 3.5), (4, 2, 3), (3, 1, 2.8),
 ])

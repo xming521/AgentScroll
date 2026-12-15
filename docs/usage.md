@@ -284,9 +284,9 @@ AgentScroll 定义了 27 个固定分组，共覆盖 50 个唯一 Source ID。�
 
 ### AstrBot IM 自动分享
 
-即时分享只随 `hotlist run --scheduled` 的常驻进程启用；不带定时参数的一次性 `hotlist run` 和 `hotlist learn` 仍只生成文件，不自动发送。平台无关的分享分发器负责批次选择、限流、延迟调度和持久状态，AstrBot transport 只请求 `POST /api/v1/im/message`，再由 AstrBot 按 UMO 将纯文本消息转发到 QQ、Telegram 等已连接平台，不需要安装 AgentScroll 专用的 AstrBot 插件。
+即时分享只随 `hotlist run --scheduled` 的常驻进程启用。一次性 `hotlist run` 和 `hotlist learn` 只生成文件。AstrBot 按 UMO 通过 `POST /api/v1/im/message` 向已连接平台发送消息，配图先通过 `POST /api/v1/file` 上传。原帖配图候选保存在分享 JSON 的 `image_urls` 字段。选图沿用当前推理配置，按原帖顺序取前 9 张有效图片，将缩略图一次交给模型。模型需支持图片输入，审核失败时跳过配图。
 
-先在 AstrBot 中创建带 `im` scope 的 API Key，并取得目标会话的 UMO。UMO 格式为 `platform:message_type:session_id`；也可以在目标会话中使用 AstrBot 的 `/sid` 命令确认。API Key 只写入环境变量：
+在 AstrBot 中创建带 `im` scope 的 API Key，发图还需 `file` scope。UMO 格式为 `platform:message_type:session_id`，可以用目标会话中的 `/sid` 命令确认。API Key 通过环境变量传入。
 
 ```bash
 export AGENTSCROLL_ASTRBOT_API_KEY='your-astrbot-api-key'
